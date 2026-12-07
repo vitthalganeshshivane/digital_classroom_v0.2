@@ -1,0 +1,9 @@
+node_modules/
+**/node_modules/
+backend/.env
+backend/uploads/
+frontend/dist/
+frontend/dist-ssr/
+*.local
+*.log
+.DS_Store
