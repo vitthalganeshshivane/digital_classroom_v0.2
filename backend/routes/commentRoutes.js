@@ -1,15 +1,13 @@
 const express = require("express");
-const router = express.Router();
 const {
   addComment,
   getCommentsByAnnouncement,
 } = require("../controllers/commentController");
 const { authenticate } = require("../middlewares/authMiddlewares");
 
-// Add a comment (Authenticated users only)
-router.post("/:announcementId", authenticate, addComment);
+const router = express.Router();
 
-// Get comments for a specific announcement
-router.get("/:announcementId", getCommentsByAnnouncement);
+router.post("/:announcementId", authenticate, addComment);
+router.get("/:announcementId", authenticate, getCommentsByAnnouncement);
 
 module.exports = router;

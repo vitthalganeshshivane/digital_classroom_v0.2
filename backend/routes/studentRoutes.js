@@ -1,18 +1,15 @@
 const express = require("express");
+const { authenticate, verifyStudent } = require("../middlewares/authMiddlewares");
 const {
   getStudentInfo,
-  getSubjects,
   joinSubject,
+  getSubjects,
 } = require("../controllers/studentController");
-const { authenticate } = require("../middlewares/authMiddlewares");
+
 const router = express.Router();
 
-// Route to get student info (protected route)
-router.get("/me", authenticate, getStudentInfo);
-
-router.post("/join-subject", authenticate, joinSubject);
-
-// Route to fetch subjects based on class & semester
-router.get("/joined-subjects", authenticate, getSubjects);
+router.get("/me", authenticate, verifyStudent, getStudentInfo);
+router.post("/join-subject", authenticate, verifyStudent, joinSubject);
+router.get("/joined-subjects", authenticate, verifyStudent, getSubjects);
 
 module.exports = router;

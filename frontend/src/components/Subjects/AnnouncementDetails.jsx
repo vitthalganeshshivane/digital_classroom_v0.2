@@ -1,211 +1,207 @@
-import React, { useEffect, useState } from "react";
-import { useParams, useNavigate } from "react-router-dom";
-import axios from "axios";
+import React, { useCallback, useEffect, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
 import {
-  Container,
-  Typography,
-  Card,
-  CardContent,
-  TextField,
-  Button,
-  List,
-  ListItem,
-  ListItemText,
-  Divider,
-  Box,
-} from "@mui/material";
-import { styled } from "@mui/system";
+  ArrowLeft,
+  ExternalLink,
+  FileText,
+  MessageSquare,
+  Send,
+} from "lucide-react";
+import { toast } from "react-toastify";
+import api from "../../api/axios";
+import Loader from "../Loader";
+import { ShimmerButton } from "../ui/moving-border";
 
-const StyledContainer = styled(Container)({
-  backgroundColor: "#121212",
-  color: "#fff",
-  minHeight: "100vh",
-  padding: "20px",
-  display: "flex",
-  flexDirection: "column",
-  alignItems: "center",
-});
-
-const StyledCard = styled(Card)({
-  backgroundColor: "#1E1E1E",
-  color: "#fff",
-  marginBottom: "20px",
-  padding: "16px",
-  width: "100%",
-  maxWidth: "800px",
-});
-
-const StyledButton = styled(Button)({
-  backgroundColor: "#6200EA",
-  color: "#fff",
-  marginTop: "10px",
-  "&:hover": {
-    backgroundColor: "#3700B3",
-  },
-});
-
-const StyledTextField = styled(TextField)({
-  backgroundColor: "#333",
-  borderRadius: "5px",
-  marginTop: "10px",
-  "& input": {
-    color: "#fff", // Fixes black text issue
-  },
-  "& fieldset": {
-    borderColor: "#555",
-  },
-});
-
-function AnnouncementDetails() {
-  const navigate = useNavigate();
+const AnnouncementDetails = () => {
   const { announcementId } = useParams();
+  const navigate = useNavigate();
+
   const [announcement, setAnnouncement] = useState(null);
   const [comments, setComments] = useState([]);
-  const [newComment, setNewComment] = useState("");
-  const [subject, setsubject] = useState("");
+  const [commentText, setCommentText] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [posting, setPosting] = useState(false);
 
-  useEffect(() => {
-    const fetchAnnouncementDetails = async () => {
-      try {
-        const token = localStorage.getItem("token");
-        if (!token) return;
-        const response = await axios.get(
-          `http://localhost:5000/api/announcements/single/${announcementId}`,
-          { headers: { Authorization: `Bearer ${token}` } }
-        );
-        setAnnouncement(response.data);
-        setsubject(response.data.subjectId);
-      } catch (error) {
-        console.error("Error fetching announcement:", error);
-      }
-    };
-
-    const fetchComments = async () => {
-      try {
-        const response = await axios.get(
-          `http://localhost:5000/api/comments/${announcementId}`
-        );
-        setComments(response.data);
-        console.log("fetched comment data:- ", response.data);
-      } catch (error) {
-        console.error("Error fetching comments:", error);
-      }
-    };
-
-    fetchAnnouncementDetails();
-    fetchComments();
+  const fetchDetails = useCallback(async () => {
+    try {
+      const [annRes, commRes] = await Promise.all([
+        api.get(`/announcements/single/${announcementId}`),
+        api.get(`/comments/${announcementId}`),
+      ]);
+      setAnnouncement(annRes.data);
+      setComments(Array.isArray(commRes.data) ? commRes.data : []);
+    } catch (error) {
+      toast.error(
+        error.response?.data?.message || "Failed to load announcement"
+      );
+    } finally {
+      setLoading(false);
+    }
   }, [announcementId]);
 
-  const handleAddComment = async () => {
-    if (!newComment.trim()) return;
+  useEffect(() => {
+    fetchDetails();
+  }, [fetchDetails]);
+
+  const handleAddComment = async (e) => {
+    e.preventDefault();
+    if (!commentText.trim()) return;
+
+    setPosting(true);
     try {
-      const token = localStorage.getItem("token");
-      const response = await axios.post(
-        `http://localhost:5000/api/comments/${announcementId}`,
-        { text: newComment },
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
-      setComments([...comments, response.data.newComment]);
-      setNewComment("");
+      const { data } = await api.post(`/comments/${announcementId}`, {
+        text: commentText.trim(),
+      });
+      if (data.newComment) {
+        setComments((prev) => [...prev, data.newComment]);
+      } else {
+        await fetchDetails();
+      }
+      setCommentText("");
     } catch (error) {
-      console.error("Error adding comment:", error);
+      toast.error(
+        error.response?.data?.message || "Failed to post comment"
+      );
+    } finally {
+      setPosting(false);
     }
   };
 
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-zinc-950">
+        <Loader label="Loading discussion..." />
+      </div>
+    );
+  }
+
   if (!announcement) {
     return (
-      <Typography color="white">Loading announcement details...</Typography>
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-zinc-950 p-6">
+        <p className="text-zinc-300">Announcement not found.</p>
+        <button
+          type="button"
+          onClick={() => navigate(-1)}
+          className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white"
+        >
+          Go Back
+        </button>
+      </div>
     );
   }
 
   return (
-    <StyledContainer maxWidth="md">
-      {/* Announcement Details */}
-      <StyledCard>
-        <Typography variant="h4" gutterBottom>
-          {announcement.title}
-        </Typography>
-        <Typography variant="body1" paragraph>
-          {announcement.content}
-        </Typography>
-        <Typography variant="caption" color="gray">
-          {new Date(announcement.timestamp).toLocaleString()}
-        </Typography>
-        <br />
-        {/* <Button
-          variant="contained"
-          sx={{ marginTop: "20px" }}
-          onClick={() => navigate(`/student/subject/${subject}`)}
+    <div className="min-h-screen bg-zinc-950 bg-dot-white px-4 py-6 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-3xl space-y-6">
+        <button
+          type="button"
+          onClick={() => navigate(-1)}
+          className="inline-flex items-center gap-2 text-sm font-medium text-zinc-400 hover:text-white"
         >
-          Back
-        </Button> */}
-      </StyledCard>
+          <ArrowLeft className="h-4 w-4" />
+          <span>Back</span>
+        </button>
 
-      {/* Comments Section */}
-      <StyledCard>
-        <Typography variant="h5" gutterBottom>
-          Comments
-        </Typography>
-        <List sx={{ width: "100%" }}>
-          {comments.length > 0 ? (
-            comments.map((comment, index) => (
-              <React.Fragment key={index}>
-                <ListItem alignItems="flex-start">
-                  <ListItemText
-                    primary={
-                      <Typography
-                        variant="subtitle1"
-                        color="#BB86FC"
-                        sx={{ fontWeight: "bold" }}
-                      >
-                        {comment.user?.name}
-                      </Typography>
-                    }
-                    secondary={
-                      <>
-                        <Typography
-                          variant="body2"
-                          color="#fff"
-                          component="span"
-                          sx={{ display: "block", marginTop: "5px" }}
-                        >
-                          {comment.text}
-                        </Typography>
-                        <Typography
-                          variant="caption"
-                          color="gray"
-                          sx={{ display: "block", marginTop: "3px" }}
-                        >
-                          {new Date(comment.timestamp).toLocaleString()}
-                        </Typography>
-                      </>
-                    }
-                  />
-                </ListItem>
-                <Divider sx={{ backgroundColor: "#444" }} />
-              </React.Fragment>
-            ))
-          ) : (
-            <Typography color="gray" sx={{ textAlign: "center", padding: 2 }}>
-              No comments yet.
-            </Typography>
+        <article className="rounded-2xl border border-zinc-800/80 bg-zinc-900/80 p-6 backdrop-blur-md space-y-4">
+          <div>
+            <h1 className="font-display text-2xl font-bold text-white">
+              {announcement.title}
+            </h1>
+            <p className="mt-1 text-xs text-zinc-500">
+              {new Date(announcement.timestamp).toLocaleString()}
+            </p>
+          </div>
+
+          <p className="whitespace-pre-line text-sm leading-relaxed text-zinc-300">
+            {announcement.content}
+          </p>
+
+          {(announcement.attachments || announcement.link) && (
+            <div className="flex flex-wrap gap-3 pt-2">
+              {announcement.attachments && (
+                <a
+                  href={announcement.attachments}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-xs font-semibold text-indigo-300 hover:border-indigo-500/40"
+                >
+                  <FileText className="h-4 w-4" />
+                  <span>View Attachment</span>
+                </a>
+              )}
+              {announcement.link && (
+                <a
+                  href={announcement.link}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-xs font-semibold text-cyan-300 hover:border-cyan-500/40"
+                >
+                  <ExternalLink className="h-4 w-4" />
+                  <span>Open Reference Link</span>
+                </a>
+              )}
+            </div>
           )}
-        </List>
+        </article>
 
-        {/* Comment Input */}
-        <StyledTextField
-          fullWidth
-          variant="outlined"
-          placeholder="Write a comment..."
-          value={newComment}
-          onChange={(e) => setNewComment(e.target.value)}
-        />
-        <StyledButton onClick={handleAddComment} fullWidth>
-          Add Comment
-        </StyledButton>
-      </StyledCard>
-    </StyledContainer>
+        <section className="rounded-2xl border border-zinc-800/80 bg-zinc-900/70 p-6 backdrop-blur-md space-y-5">
+          <div className="flex items-center gap-2">
+            <MessageSquare className="h-5 w-5 text-indigo-400" />
+            <h2 className="font-display text-lg font-bold text-white">
+              Comments ({comments.length})
+            </h2>
+          </div>
+
+          <form
+            onSubmit={handleAddComment}
+            className="flex flex-col gap-2 sm:flex-row"
+          >
+            <input
+              type="text"
+              value={commentText}
+              onChange={(e) => setCommentText(e.target.value)}
+              placeholder="Write a comment or question..."
+              className="h-11 flex-1 rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 text-sm text-zinc-100 placeholder-zinc-500 outline-none focus:border-indigo-500"
+            />
+            <ShimmerButton type="submit" disabled={posting}>
+              <Send className="h-4 w-4" />
+              <span>{posting ? "Sending..." : "Post"}</span>
+            </ShimmerButton>
+          </form>
+
+          <div className="space-y-3">
+            {comments.length === 0 ? (
+              <p className="text-center text-sm text-zinc-500 py-4">
+                No comments yet. Start the discussion!
+              </p>
+            ) : (
+              comments.map((c) => (
+                <div
+                  key={c._id}
+                  className="rounded-xl border border-zinc-800/80 bg-zinc-950/70 p-4"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-semibold text-zinc-100">
+                        {c.user?.name || "User"}
+                      </span>
+                      <span className="rounded-full border border-indigo-500/30 bg-indigo-500/10 px-2 py-0.5 text-[10px] font-semibold uppercase text-indigo-300">
+                        {c.user?.role || c.userRole}
+                      </span>
+                    </div>
+                    <span className="text-[11px] text-zinc-500">
+                      {new Date(c.timestamp).toLocaleString()}
+                    </span>
+                  </div>
+                  <p className="mt-2 text-sm text-zinc-300">{c.text}</p>
+                </div>
+              ))
+            )}
+          </div>
+        </section>
+      </div>
+    </div>
   );
-}
+};
 
 export default AnnouncementDetails;

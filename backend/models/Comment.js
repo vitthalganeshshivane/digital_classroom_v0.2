@@ -9,12 +9,11 @@ const CommentSchema = new mongoose.Schema({
   userId: {
     type: mongoose.Schema.Types.ObjectId,
     required: true,
-    refPath: "userRole", // ✅ Dynamic reference to either Teacher or Student
   },
   userRole: {
     type: String,
     required: true,
-    enum: ["teacher", "student"], // ✅ Only allow "teacher" or "student"
+    enum: ["teacher", "student", "hod"],
   },
   text: { type: String, required: true },
   timestamp: { type: Date, default: Date.now },

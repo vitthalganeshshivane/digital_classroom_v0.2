@@ -17,8 +17,9 @@ const storage = new CloudinaryStorage({
   },
 });
 
-const upload = multer({ storage }).single("file");
-
-console.log("Multer upload middleware initialized");
+const upload = multer({
+  storage,
+  limits: { fileSize: 10 * 1024 * 1024 }, // 10 MB max
+}).single("file");
 
 module.exports = { upload };

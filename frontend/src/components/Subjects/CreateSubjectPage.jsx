@@ -1,33 +1,18 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import axios from "axios";
-import { ToastContainer, toast } from "react-toastify";
-import "react-toastify/dist/ReactToastify.css";
-import {
-  Container,
-  TextField,
-  MenuItem,
-  Select,
-  FormControl,
-  InputLabel,
-  Button,
-  Typography,
-  Box,
-  Paper,
-} from "@mui/material";
-import { styled } from "@mui/material/styles";
-import Loader from "../Loader";
+import { ArrowLeft, BookPlus } from "lucide-react";
+import { toast } from "react-toastify";
+import api from "../../api/axios";
+import { DEPARTMENTS, SEMESTERS, YEARS } from "../../constants/departments";
+import { BackgroundBeams } from "../ui/background-beams";
+import { CardSpotlight } from "../ui/card-spotlight";
+import { ShimmerButton } from "../ui/moving-border";
 
-const DarkPaper = styled(Paper)(({ theme }) => ({
-  backgroundColor: "#1e1e1e",
-  color: "#ffffff",
-  padding: "20px",
-  borderRadius: "12px",
-  boxShadow: "0px 4px 10px rgba(255, 255, 255, 0.2)",
-}));
+const inputClass =
+  "h-11 w-full rounded-xl border border-zinc-800 bg-zinc-950/80 px-3.5 text-sm text-zinc-100 placeholder-zinc-500 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20";
 
 const CreateSubjectPage = () => {
-  const [subjectName, setSubjectName] = useState("");
+  const [name, setName] = useState("");
   const [className, setClassName] = useState("");
   const [sem, setSem] = useState("");
   const [department, setDepartment] = useState("");
@@ -35,319 +20,152 @@ const CreateSubjectPage = () => {
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
 
-  const handleCreateSubject = async (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
     try {
-      const token = localStorage.getItem("token");
-      if (!token) {
-        toast.error("Authentication error. Please log in again.");
-        return;
-      }
-      const teacherId = localStorage.getItem("teacherId");
-      const response = await axios.post(
-        "http://localhost:5000/api/subjects",
-        {
-          name: subjectName,
-          className,
-          sem,
-          department,
-          description,
-          teacherId,
-        },
-        {
-          headers: { Authorization: `Bearer ${token}` },
-          withCredentials: true,
-        }
+      await api.post("/subjects", {
+        name: name.trim(),
+        className,
+        sem,
+        department,
+        description: description.trim(),
+      });
+      toast.success("Subject created successfully!");
+      navigate("/teacher-dash");
+    } catch (error) {
+      toast.error(
+        error.response?.data?.message || "Failed to create subject."
       );
-      console.log("response data of create subject:- ", response.data);
-      toast.success("Subject Created 🕊️");
-      setTimeout(() => navigate("/Teacher-dash"), 2000);
-    } catch (err) {
-      toast.error("Subject Creation Failed 🤡");
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <Container maxWidth="sm" sx={{ mt: 5 }}>
-      <DarkPaper>
-        <Typography variant="h4" gutterBottom align="center">
-          Create New Subject
-        </Typography>
-        <form onSubmit={handleCreateSubject}>
-          <TextField
-            fullWidth
-            label="Subject Name"
-            variant="outlined"
-            value={subjectName}
-            onChange={(e) => setSubjectName(e.target.value)}
-            required
-            margin="normal"
-            InputLabelProps={{ style: { color: "white" } }}
-            InputProps={{ style: { color: "white" } }}
-          />
+    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-zinc-950 bg-grid-white px-4 py-10">
+      <BackgroundBeams />
+      <div className="relative z-10 w-full max-w-xl">
+        <button
+          type="button"
+          onClick={() => navigate("/teacher-dash")}
+          className="mb-4 inline-flex items-center gap-2 text-sm font-medium text-zinc-400 hover:text-white"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          <span>Back to Dashboard</span>
+        </button>
 
-          <FormControl fullWidth margin="normal">
-            <InputLabel style={{ color: "white" }}>Department</InputLabel>
-            <Select
-              value={department}
-              onChange={(e) => setDepartment(e.target.value)}
-              required
-              sx={{ color: "white" }}
-            >
-              <MenuItem value="CSE">Computer Science (CSE)</MenuItem>
-              <MenuItem value="Mechanical">Mechanical Engineering</MenuItem>
-              <MenuItem value="Civil">Civil Engineering</MenuItem>
-              <MenuItem value="Electrical">Electrical Engineering</MenuItem>
-              <MenuItem value="Electronics">Electronics Engineering</MenuItem>
-            </Select>
-          </FormControl>
+        <CardSpotlight className="p-6 sm:p-8">
+          <div className="mb-6 flex items-center gap-3">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-500/15 text-indigo-400 border border-indigo-500/30">
+              <BookPlus className="h-5 w-5" />
+            </div>
+            <div>
+              <h1 className="font-display text-xl font-bold text-white sm:text-2xl">
+                Create New Subject
+              </h1>
+              <p className="text-xs text-zinc-400">
+                A unique join code will be generated automatically.
+              </p>
+            </div>
+          </div>
 
-          <FormControl fullWidth margin="normal">
-            <InputLabel style={{ color: "white" }}>Class</InputLabel>
-            <Select
-              value={className}
-              onChange={(e) => setClassName(e.target.value)}
-              required
-              sx={{ color: "white" }}
-            >
-              <MenuItem value="1st Year">1st Year</MenuItem>
-              <MenuItem value="2nd Year">2nd Year</MenuItem>
-              <MenuItem value="3rd Year">3rd Year</MenuItem>
-              <MenuItem value="4th Year">4th Year</MenuItem>
-            </Select>
-          </FormControl>
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-zinc-300">
+                Subject Name
+              </label>
+              <input
+                type="text"
+                required
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="e.g. Data Structures & Algorithms"
+                className={inputClass}
+              />
+            </div>
 
-          <FormControl fullWidth margin="normal">
-            <InputLabel style={{ color: "white" }}>Semester</InputLabel>
-            <Select
-              value={sem}
-              onChange={(e) => setSem(e.target.value)}
-              required
-              sx={{ color: "white" }}
-            >
-              {Array.from({ length: 8 }, (_, i) => (
-                <MenuItem key={i} value={`Sem ${i + 1}`}>{`Sem ${
-                  i + 1
-                }`}</MenuItem>
-              ))}
-            </Select>
-          </FormControl>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-zinc-300">
+                  Year
+                </label>
+                <select
+                  required
+                  value={className}
+                  onChange={(e) => setClassName(e.target.value)}
+                  className={inputClass}
+                >
+                  <option value="">Select Year</option>
+                  {YEARS.map((y) => (
+                    <option key={y} value={y}>
+                      {y}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-          <TextField
-            fullWidth
-            label="Description"
-            variant="outlined"
-            multiline
-            rows={4}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            required
-            margin="normal"
-            InputLabelProps={{ style: { color: "white" } }}
-            InputProps={{ style: { color: "white" } }}
-          />
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-zinc-300">
+                  Semester
+                </label>
+                <select
+                  required
+                  value={sem}
+                  onChange={(e) => setSem(e.target.value)}
+                  className={inputClass}
+                >
+                  <option value="">Select Sem</option>
+                  {SEMESTERS.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-          <Button
-            type="submit"
-            variant="contained"
-            color="primary"
-            fullWidth
-            sx={{ mt: 2, backgroundColor: "#0077cc", color: "white" }}
-            disabled={loading}
-          >
-            {loading ? <Loader /> : "Create Subject"}
-          </Button>
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-zinc-300">
+                  Department
+                </label>
+                <select
+                  required
+                  value={department}
+                  onChange={(e) => setDepartment(e.target.value)}
+                  className={inputClass}
+                >
+                  <option value="">Select Dept</option>
+                  {DEPARTMENTS.map((d) => (
+                    <option key={d} value={d}>
+                      {d}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
 
-          <Button
-            variant="outlined"
-            fullWidth
-            sx={{ mt: 2, color: "white", borderColor: "white" }}
-            onClick={() => navigate("/Teacher-dash")}
-          >
-            Cancel
-          </Button>
-        </form>
-      </DarkPaper>
-      <ToastContainer position="top-right" autoClose={3000} theme="dark" />
-    </Container>
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-zinc-300">
+                Description
+              </label>
+              <textarea
+                rows={4}
+                required
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Course overview, syllabus highlights, and expectations..."
+                className="w-full rounded-xl border border-zinc-800 bg-zinc-950/80 p-3.5 text-sm text-zinc-100 placeholder-zinc-500 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+              />
+            </div>
+
+            <ShimmerButton type="submit" disabled={loading} className="w-full">
+              {loading ? "Creating Subject..." : "Create Subject"}
+            </ShimmerButton>
+          </form>
+        </CardSpotlight>
+      </div>
+    </div>
   );
 };
 
 export default CreateSubjectPage;
-
-// import React, { useState } from "react";
-// import { useNavigate } from "react-router-dom";
-// import axios from "axios";
-// import "./Subjects.css";
-// import { ToastContainer, toast } from "react-toastify";
-// import "react-toastify/dist/ReactToastify.css";
-
-// function CreateSubjectPage() {
-//   const [subjectName, setSubjectName] = useState("");
-//   const [className, setClassName] = useState("");
-//   const [sem, setSem] = useState("");
-//   const [department, setDepartment] = useState("");
-//   const [description, setDescription] = useState("");
-//   const [loading, setLoading] = useState(false);
-
-//   const [error, setError] = useState(null);
-//   const [success, setSuccess] = useState(null);
-
-//   const navigate = useNavigate();
-
-//   const handleCreateSubject = async (e) => {
-//     e.preventDefault();
-//     console.log("✅ handleCreateSubject function called!");
-//     setLoading(true);
-//     setError(null);
-//     setSuccess(null);
-
-//     try {
-//       const token = localStorage.getItem("token");
-//       if (!token) {
-//         console.error("No token found! Redirecting to login...");
-//         return;
-//       }
-//       const teacherId = localStorage.getItem("teacherId");
-
-//       if (!teacherId) {
-//         setError("Teacher ID not found. Please log in again.");
-//         setLoading(false);
-//         return;
-//       }
-//       const response = await axios.post(
-//         "http://localhost:5000/api/subjects",
-//         {
-//           name: subjectName,
-//           className,
-//           sem,
-//           department,
-//           description,
-//           teacherId,
-//         },
-//         {
-//           headers: { Authorization: `Bearer ${token}` },
-//           withCredentials: true,
-//         }
-//       );
-//       toast.success("Subject Created 🕊️", {
-//         position: "top-right",
-//       });
-//       console.log("response from create sub page", response.data);
-//       setSuccess("Subject created successfully!");
-//       setSubjectName("");
-//       setClassName("");
-//       setSem("");
-//       setDescription("");
-
-//       // Redirect to dashboard after 2 seconds
-//       setTimeout(() => navigate("/Teacher-dash"), 2000);
-//     } catch (err) {
-//       setError("Failed to create subject. Try again!");
-//       toast.error("Subject Creation Failed 🤡", {
-//         position: "top-right",
-//       });
-//       console.error("create sub error", err);
-//     } finally {
-//       setLoading(false);
-//     }
-//   };
-
-//   return (
-//     <div className="create-subject-container">
-//       <h2>Create New Subject</h2>
-//       {error && <p className="error-message">{error}</p>}
-//       {success && <p className="success-message">{success}</p>}
-
-//       <form onSubmit={handleCreateSubject}>
-//         <div className="form-group">
-//           <label htmlFor="subjectname" className="">
-//             Subject Name
-//           </label>
-//           <input
-//             name="subjectname"
-//             type="text"
-//             value={subjectName}
-//             onChange={(e) => setSubjectName(e.target.value)}
-//             className="w-full px-3 py-2 border rounded-lg"
-//             required
-//           />
-//         </div>
-//         <div className="form-group">
-//           <select
-//             value={department}
-//             onChange={(e) => setDepartment(e.target.value)}
-//             className="w-full px-3 py-2 border rounded-lg"
-//             required
-//           >
-//             <option value="">Select Department</option>
-//             <option value="CSE">Computer Science (CSE)</option>
-//             <option value="Mechanical">Mechanical Engineering</option>
-//             <option value="Civil">Civil Engineering</option>
-//             <option value="Electrical">Electrical Engineering</option>
-//             <option value="Electronics">Electronics Engineering</option>
-//           </select>
-//         </div>
-//         <div className="form-group">
-//           <label className="">Class</label>
-//           <select
-//             value={className}
-//             onChange={(e) => setClassName(e.target.value)}
-//             className="w-full px-3 py-2 border rounded-lg"
-//             required
-//           >
-//             <option value="">Select Class</option>
-//             <option value="1st Year">1st Year</option>
-//             <option value="2nd Year">2nd Year</option>
-//             <option value="3rd Year">3rd Year</option>
-//             <option value="4th Year">4th Year</option>
-//           </select>
-//         </div>
-
-//         <div className="form-group">
-//           <label>Semester</label>
-//           <select
-//             value={sem}
-//             onChange={(e) => setSem(e.target.value)}
-//             className="w-full px-3 py-2 border rounded-lg"
-//             required
-//           >
-//             <option value="">Select Semester</option>
-//             <option value="Sem 1">Sem 1</option>
-//             <option value="Sem 2">Sem 2</option>
-//             <option value="Sem 3">Sem 3</option>
-//             <option value="Sem 4">Sem 4</option>
-//             <option value="Sem 5">Sem 5</option>
-//             <option value="Sem 6">Sem 6</option>
-//             <option value="Sem 7">Sem 7</option>
-//             <option value="Sem 8">Sem 8</option>
-//           </select>
-//         </div>
-
-//         <div className="form-group">
-//           <label className="">Description</label>
-//           <textarea
-//             value={description}
-//             onChange={(e) => setDescription(e.target.value)}
-//             className="w-full px-3 py-2 border rounded-lg"
-//             rows="4"
-//             required
-//           ></textarea>
-//         </div>
-
-//         <button type="submit" className="" disabled={loading}>
-//           {loading ? "Creating..." : "Create Subject"}
-//         </button>
-//       </form>
-//       <br />
-//       <button className="" onClick={() => navigate("/Teacher-dash")}>
-//         Cancel
-//       </button>
-//     </div>
-//   );
-// }
-
-// export default CreateSubjectPage;

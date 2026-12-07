@@ -1,17 +1,29 @@
 const express = require("express");
-const router = express.Router();
 const {
   createMeeting,
   joinMeeting,
   getMeetingById,
   endMeeting,
 } = require("../controllers/meetingController");
+const {
+  authenticate,
+  verifyTeacher,
+  verifyStudent,
+} = require("../middlewares/authMiddlewares");
 
 module.exports = (io) => {
-  router.post("/create", (req, res) => createMeeting(req, res, io)); // Teacher creates a meeting
-  router.post("/join", joinMeeting); // Student joins a meeting
-  router.get("/:meetingId", getMeetingById); // Get meeting details
-  router.put("/:meetingId/end", endMeeting); // Teacher ends the meeting
+  const router = express.Router();
+
+  router.post("/create", authenticate, verifyTeacher, (req, res) =>
+    createMeeting(req, res, io)
+  );
+  router.post("/join", authenticate, verifyStudent, (req, res) =>
+    joinMeeting(req, res, io)
+  );
+  router.get("/:meetingId", authenticate, getMeetingById);
+  router.put("/:meetingId/end", authenticate, verifyTeacher, (req, res) =>
+    endMeeting(req, res, io)
+  );
 
   return router;
 };

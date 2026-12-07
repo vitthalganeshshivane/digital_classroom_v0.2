@@ -1,5 +1,4 @@
 const nodemailer = require("nodemailer");
-
 require("dotenv").config();
 
 const transporter = nodemailer.createTransport({
@@ -10,12 +9,12 @@ const transporter = nodemailer.createTransport({
   },
 });
 
-const sendOTP = async () => {
+const sendOTP = async (email, otp) => {
   const mailOptions = {
     from: process.env.EMAIL_USER,
     to: email,
     subject: "Your OTP for Digital Classroom Signup",
-    text: `Your OTP for signUp is: ${otp}. It will expire in 5 minutes`,
+    text: `Your OTP for Digital Classroom signup is: ${otp}. It will expire in 5 minutes.`,
   };
 
   await transporter.sendMail(mailOptions);

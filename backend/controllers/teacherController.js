@@ -1,12 +1,11 @@
 const Teacher = require("../models/Teacher");
 
-// Get teacher information
 const getTeacherInfo = async (req, res) => {
   try {
     if (!req.user || !req.user._id) {
       return res.status(401).json({ message: "Unauthorized: No user found" });
     }
-    const teacher = await Teacher.findById(req.user._id);
+    const teacher = await Teacher.findById(req.user._id).select("-password");
 
     if (!teacher) {
       return res.status(404).json({ message: "Teacher not found" });

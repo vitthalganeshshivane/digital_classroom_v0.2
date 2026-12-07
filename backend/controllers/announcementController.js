@@ -1,29 +1,60 @@
-const Announcement = require("../models/Announcement");
-const cloudinary = require("../config/cloudinary");
 const mongoose = require("mongoose");
+const Announcement = require("../models/Announcement");
+const Comment = require("../models/Comment");
 const Subject = require("../models/subjectModel");
+const cloudinary = require("../config/cloudinary");
 
-// Create a new announcement (Only Teachers)
+const extractCloudinaryPublicId = (url) => {
+  if (!url) return null;
+  try {
+    const parts = url.split("/upload/");
+    if (parts.length < 2) return null;
+    const withoutVersion = parts[1].replace(/^v\d+\//, "");
+    return withoutVersion.replace(/\.[^/.]+$/, "");
+  } catch {
+    return null;
+  }
+};
+
 exports.createAnnouncement = async (req, res) => {
   try {
-    console.log("Received body:", JSON.stringify(req.body, null, 2));
+    const { title, content, link } = req.body;
+    const { subjectId } = req.params;
+    const teacherId = req.user._id;
 
-    const { title, content, link, teacherId } = req.body;
-    console.log("req.body of createAnnouncement:- ", req.body);
-    const subjectId = req.params.subjectId;
+    if (!mongoose.Types.ObjectId.isValid(subjectId)) {
+      return res.status(400).json({ message: "Invalid subjectId" });
+    }
+
+    if (!title?.trim() || !content?.trim()) {
+      return res
+        .status(400)
+        .json({ message: "Title and content are required" });
+    }
+
+    const subject = await Subject.findById(subjectId);
+    if (!subject) {
+      return res.status(404).json({ message: "Subject not found" });
+    }
+    if (subject.createdBy.toString() !== teacherId.toString()) {
+      return res
+        .status(403)
+        .json({ message: "You can only post announcements to your own subjects" });
+    }
 
     const fileUrl = req.file ? req.file.path : null;
 
     const announcement = new Announcement({
-      title,
-      content,
+      title: title.trim(),
+      content: content.trim(),
       attachments: fileUrl,
-      link,
+      link: link?.trim() || null,
       subjectId,
       teacherId,
       timestamp: new Date(),
     });
     await announcement.save();
+
     res
       .status(201)
       .json({ message: "Announcement created successfully", announcement });
@@ -36,22 +67,17 @@ exports.createAnnouncement = async (req, res) => {
   }
 };
 
-// Get all announcements for a subject
 exports.getAnnouncements = async (req, res) => {
   try {
-    const subjectId = req.params.subjectId;
+    const { subjectId } = req.params;
     if (!mongoose.Types.ObjectId.isValid(subjectId)) {
-      console.error("Invalid subjectId:", subjectId);
-      return;
-    } else {
-      console.log("the subjectId is valid ObjectId");
+      return res.status(400).json({ message: "Invalid subjectId" });
     }
 
     const announcements = await Announcement.find({ subjectId }).sort({
       timestamp: -1,
     });
     res.status(200).json(announcements);
-    console.log("Get Announcements:- ", announcements);
   } catch (error) {
     console.error(error);
     res
@@ -62,11 +88,12 @@ exports.getAnnouncements = async (req, res) => {
 
 exports.getAnnouncementById = async (req, res) => {
   try {
-    console.log("Announcement ID:", req.params.announcementId);
     const { announcementId } = req.params;
-    const announcement = await Announcement.findById(req.params.announcementId);
-    console.log("Announcement found:", announcement);
+    if (!mongoose.Types.ObjectId.isValid(announcementId)) {
+      return res.status(400).json({ message: "Invalid announcementId" });
+    }
 
+    const announcement = await Announcement.findById(announcementId);
     if (!announcement) {
       return res.status(404).json({ message: "Announcement not found" });
     }
@@ -78,28 +105,32 @@ exports.getAnnouncementById = async (req, res) => {
   }
 };
 
-// Delete an announcement (Only Teacher)
 exports.deleteAnnouncement = async (req, res) => {
   try {
     const { announcementId } = req.params;
-    const announcement = await Announcement.findById(announcementId);
-    console.log("User trying to delete:", req.user);
-    console.log("Announcement teacherId:", announcement.teacherId);
+    if (!mongoose.Types.ObjectId.isValid(announcementId)) {
+      return res.status(400).json({ message: "Invalid announcementId" });
+    }
 
+    const announcement = await Announcement.findById(announcementId);
     if (!announcement) {
       return res.status(404).json({ message: "Announcement not found" });
     }
 
-    // Ensure only the teacher who created it can delete
-    // if (announcement.teacherId.toString() !== req.user.id) {
-    //   return res.status(403).json({ message: "Unauthorized action" });
-    // }
-
-    if (!announcement.teacherId.equals(req.user._id)) {
+    if (announcement.teacherId.toString() !== req.user._id.toString()) {
       return res.status(403).json({ message: "Unauthorized action" });
     }
 
-    await Announcement.findByIdAndDelete(announcementId);
+    const publicId = extractCloudinaryPublicId(announcement.attachments);
+    if (publicId) {
+      await cloudinary.uploader.destroy(publicId).catch(() => {});
+    }
+
+    await Promise.all([
+      Comment.deleteMany({ announcementId }),
+      Announcement.findByIdAndDelete(announcementId),
+    ]);
+
     res.status(200).json({ message: "Announcement deleted successfully" });
   } catch (error) {
     console.error(error);
@@ -112,11 +143,13 @@ exports.deleteAnnouncement = async (req, res) => {
 exports.getStudentsbySubjectId = async (req, res) => {
   try {
     const { subjectId } = req.params;
-    console.log("subjectId:- ", subjectId);
+    if (!mongoose.Types.ObjectId.isValid(subjectId)) {
+      return res.status(400).json({ message: "Invalid subjectId" });
+    }
 
     const subject = await Subject.findById(subjectId).populate(
       "students",
-      "name email"
+      "name email class"
     );
 
     if (!subject) {

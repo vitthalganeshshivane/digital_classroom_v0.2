@@ -2,11 +2,10 @@ const express = require("express");
 const dotenv = require("dotenv");
 const cors = require("cors");
 const cookieParser = require("cookie-parser");
-const session = require("express-session");
-const MongoStore = require("connect-mongo");
 const connectDB = require("./config/db.js");
 const { Server } = require("socket.io");
 const socketHandler = require("./socket/socketHandler.js");
+const errorHandler = require("./middlewares/errorMiddleware.js");
 const http = require("http");
 
 // Import Routes
@@ -19,13 +18,20 @@ const announcementRoutes = require("./routes/announcementRoutes");
 const meetingRoutes = require("./routes/meetingRoutes");
 const commentRoutes = require("./routes/commentRoutes.js");
 
-// Initialize App & Server
 dotenv.config();
+
+const allowedOrigins = (
+  process.env.CLIENT_URL || "http://localhost:5173,http://127.0.0.1:5173"
+)
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server, {
   cors: {
-    origin: ["http://192.168.1.6:5173", "http://localhost:5173"],
+    origin: allowedOrigins,
     credentials: true,
   },
 });
@@ -35,39 +41,28 @@ app.use(express.urlencoded({ extended: false }));
 app.use(express.json());
 app.use(
   cors({
-    origin: ["http://192.168.1.6:5173", "http://localhost:5173"],
-    methods: "GET,POST,PUT,DELETE",
+    origin: allowedOrigins,
+    methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     credentials: true,
   })
 );
 app.use(cookieParser());
-app.use(
-  session({
-    secret: process.env.SESSION_SECRET || "fallback-secret",
-    resave: false,
-    saveUninitialized: false,
-    store: MongoStore.create({
-      mongoUrl: process.env.MONGO_URL,
-      collectionName: "sessions",
-    }),
-    cookie: {
-      secure: false,
-      httpOnly: true,
-      maxAge: 1000 * 60 * 60 * 24,
-    },
-  })
-);
+
+// Health check
+app.get("/api/health", (req, res) => {
+  res.status(200).json({ status: "ok" });
+});
 
 // Connect to MongoDB
 connectDB()
   .then(() => {
-    console.log("✅ MongoDB Connected");
+    console.log("MongoDB Connected");
   })
   .catch((err) => {
-    console.error("❌ MongoDB Connection Error:", err);
+    console.error("MongoDB Connection Error:", err);
   });
 
-// Attach Routes (ensure io is passed to meeting routes)
+// Attach Routes
 app.use("/api/meetings", meetingRoutes(io));
 app.use("/api/auth", authRoutes);
 app.use("/api/hod", hodRoutes);
@@ -77,11 +72,14 @@ app.use("/api/student", studentRoutes);
 app.use("/api/announcements", announcementRoutes);
 app.use("/api/comments", commentRoutes);
 
+// Global error handler
+app.use(errorHandler);
+
 // Handle Socket.io Events
 socketHandler(io);
 
 // Start Server
 const PORT = process.env.PORT || 5000;
 server.listen(PORT, "0.0.0.0", () => {
-  console.log(`🚀 Server running on port ${PORT}`);
+  console.log(`Server running on port ${PORT}`);
 });

@@ -4,6 +4,7 @@ backend/.env
 backend/uploads/
 frontend/dist/
 frontend/dist-ssr/
+docs/
 *.local
 *.log
 .DS_Store

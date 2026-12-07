@@ -1,155 +1,170 @@
 import React, { useState } from "react";
-import axios from "axios";
-import { useNavigate } from "react-router-dom";
-import {
-  Container,
-  Paper,
-  TextField,
-  Button,
-  Typography,
-  Box,
-  Grid,
-} from "@mui/material";
-import { ToastContainer, toast } from "react-toastify";
-import "react-toastify/dist/ReactToastify.css";
+import { Link, useNavigate } from "react-router-dom";
+import { motion } from "motion/react";
+import { Eye, EyeOff, GraduationCap, Lock, Mail, ArrowRight } from "lucide-react";
+import { toast } from "react-toastify";
+import api from "../api/axios";
+import { useAuth } from "../context/AuthContext";
+import { BackgroundBeams } from "./ui/background-beams";
+import { CardSpotlight } from "./ui/card-spotlight";
+import { ShimmerButton } from "./ui/moving-border";
 
-function Login() {
-  const [formData, setFormData] = useState({
-    email: "",
-    password: "",
-  });
+const DASHBOARD_BY_ROLE = {
+  hod: "/hod-dash",
+  teacher: "/teacher-dash",
+  student: "/student-dash",
+};
 
+const Login = () => {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
   const navigate = useNavigate();
+  const { saveAuth } = useAuth();
 
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    setFormData({ ...formData, [name]: value });
-  };
-
-  const handleLogin = async (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    setLoading(true);
+    setError("");
+
     try {
-      const response = await axios.post(
-        "http://localhost:5000/api/auth/login",
-        formData,
-        { withCredentials: true }
-      );
+      const { data } = await api.post("/auth/login", { email, password });
 
-      const data = response.data;
-      console.log("Login Response:", data);
-
-      if (response.status === 200 && data.user) {
-        toast.success("Login Successful 🎉", { position: "top-right" });
-        localStorage.setItem("token", data.token);
-
-        if (response.data.user.userType === "teacher") {
-          console.log("✅ Setting teacherId:", response.data.user.teacherId);
-          localStorage.setItem("teacherId", response.data.user.teacherId);
-        } else {
-          localStorage.removeItem("teacherId");
-        }
-
-        setTimeout(() => {
-          if (data.user.userType === "student") navigate("/student-dash");
-          else if (data.user.userType === "teacher") navigate("/teacher-dash");
-          else if (data.user.userType === "hod") navigate("/hod-dash");
-        }, 1000);
+      if (
+        (data.user.userType === "student" ||
+          data.user.userType === "teacher") &&
+        !data.user.isVerified
+      ) {
+        navigate("/waiting-approval");
+        return;
       }
-    } catch (error) {
-      console.error("🔴 Login Error:", error);
 
-      if (error.response) {
-        console.error("🔴 Error Response Data:", error.response.data);
-        toast.error(`Login failed: ${error.response.data.message}`, {
-          position: "top-right",
-        });
-      } else if (error.request) {
-        console.error("⚠️ No Response from Server!");
-        toast.error("Server not responding. Please try again later.", {
-          position: "top-right",
-        });
-      } else {
-        console.error("❌ Request Setup Error:", error.message);
-        toast.error("Unexpected error. Check console for details.", {
-          position: "top-right",
-        });
+      saveAuth({ token: data.token, user: data.user });
+      toast.success("Welcome back!");
+      navigate(DASHBOARD_BY_ROLE[data.user.userType] || "/");
+    } catch (err) {
+      if (err.response?.status === 403 && err.response?.data?.status === "pending") {
+        navigate("/waiting-approval");
+        return;
       }
+      const msg = err.response?.data?.message || "Invalid email or password";
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setLoading(false);
     }
   };
 
   return (
-    <Container
-      maxWidth="xs"
-      style={{
-        display: "flex",
-        justifyContent: "center",
-        alignItems: "center",
-        height: "100vh",
-      }}
-    >
-      {/* Toast Notifications */}
-      <ToastContainer position="top-right" autoClose={3000} theme="dark" />
+    <div className="relative flex min-h-screen w-full flex-col items-center justify-center overflow-hidden bg-zinc-950 bg-grid-white px-4 py-10">
+      <BackgroundBeams />
 
-      <Paper
-        elevation={3}
-        style={{
-          padding: "30px",
-          backgroundColor: "#1e1e1e",
-          color: "#fff",
-          borderRadius: "10px",
-          textAlign: "center",
-        }}
+      <motion.div
+        initial={{ opacity: 0, y: 18 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.4 }}
+        className="relative z-10 w-full max-w-md"
       >
-        <Typography variant="h4" gutterBottom>
-          Login
-        </Typography>
-        <form onSubmit={handleLogin}>
-          <Box sx={{ mb: 2 }}>
-            <TextField
-              fullWidth
-              label="Email"
-              type="email"
-              name="email"
-              variant="outlined"
-              value={formData.email}
-              onChange={handleChange}
-              required
-              InputProps={{ style: { color: "#fff" } }}
-              InputLabelProps={{ style: { color: "#bbb" } }}
-              sx={{ bgcolor: "#333", borderRadius: "5px" }}
-            />
-          </Box>
-          <Box sx={{ mb: 2 }}>
-            <TextField
-              fullWidth
-              label="Password"
-              type="password"
-              name="password"
-              variant="outlined"
-              value={formData.password}
-              onChange={handleChange}
-              required
-              InputProps={{ style: { color: "#fff" } }}
-              InputLabelProps={{ style: { color: "#bbb" } }}
-              sx={{ bgcolor: "#333", borderRadius: "5px" }}
-            />
-          </Box>
-          <Grid container spacing={2}>
-            <Grid item xs={12}>
-              <Button
-                type="submit"
-                fullWidth
-                variant="contained"
-                color="primary"
-              >
-                Login
-              </Button>
-            </Grid>
-          </Grid>
-        </form>
-      </Paper>
-    </Container>
+        <Link
+          to="/"
+          className="mb-6 flex items-center justify-center gap-2.5 text-white"
+        >
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-cyan-500 shadow-lg shadow-indigo-500/25">
+            <GraduationCap className="h-5 w-5" />
+          </div>
+          <span className="font-display text-xl font-bold tracking-tight">
+            Digital Classroom
+          </span>
+        </Link>
+
+        <CardSpotlight className="p-6 sm:p-8">
+          <div className="mb-6 text-center">
+            <h1 className="font-display text-2xl font-bold text-white">
+              Sign in to your account
+            </h1>
+            <p className="mt-1.5 text-sm text-zinc-400">
+              Access your department dashboard, subjects, and live classes.
+            </p>
+          </div>
+
+          {error && (
+            <div className="mb-4 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+              {error}
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-zinc-300">
+                Email Address
+              </label>
+              <div className="relative">
+                <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@college.edu"
+                  className="h-11 w-full rounded-xl border border-zinc-800 bg-zinc-950/80 pl-10 pr-4 text-sm text-zinc-100 placeholder-zinc-500 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-zinc-300">
+                Password
+              </label>
+              <div className="relative">
+                <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+                <input
+                  type={showPassword ? "text" : "password"}
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="h-11 w-full rounded-xl border border-zinc-800 bg-zinc-950/80 pl-10 pr-11 text-sm text-zinc-100 placeholder-zinc-500 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label="Toggle password visibility"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-200"
+                >
+                  {showPassword ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            <ShimmerButton
+              type="submit"
+              disabled={loading}
+              className="mt-2 w-full"
+            >
+              <span>{loading ? "Signing in..." : "Sign In"}</span>
+              {!loading && <ArrowRight className="h-4 w-4" />}
+            </ShimmerButton>
+          </form>
+
+          <p className="mt-6 text-center text-sm text-zinc-400">
+            Don&apos;t have an account?{" "}
+            <Link
+              to="/signup"
+              className="font-semibold text-indigo-400 hover:text-indigo-300"
+            >
+              Create one
+            </Link>
+          </p>
+        </CardSpotlight>
+      </motion.div>
+    </div>
   );
-}
+};
 
 export default Login;

@@ -1,16 +1,12 @@
+const mongoose = require("mongoose");
 const Teacher = require("../models/Teacher");
 const Student = require("../models/Student");
 const HOD = require("../models/HOD");
 const Subject = require("../models/subjectModel");
 
-//fetch hod profile
 exports.getHODProfile = async (req, res) => {
   try {
-    if (!req.user || !req.user._id) {
-      return res.status(401).json({ message: "Unauthorized: No user found" });
-    }
-    const hod = await HOD.findById(req.user._id);
-
+    const hod = await HOD.findById(req.user._id).select("-password");
     if (!hod) {
       return res.status(404).json({ message: "HOD not found" });
     }
@@ -20,22 +16,24 @@ exports.getHODProfile = async (req, res) => {
   }
 };
 
-// Fetch approved teachers
 exports.getApprovedTeachers = async (req, res) => {
   try {
-    const approvedTeachers = await Teacher.find({ isVerified: true }).select(
-      "name email _id"
-    );
+    const approvedTeachers = await Teacher.find({
+      isVerified: true,
+      department: req.user.department,
+    }).select("name email department _id");
     res.json(approvedTeachers);
   } catch (error) {
     res.status(500).json({ message: "Server Error" });
   }
 };
 
-// Fetch pending teacher requests
 exports.getPendingTeachers = async (req, res) => {
   try {
-    const pendingTeachers = await Teacher.find({ isVerified: false });
+    const pendingTeachers = await Teacher.find({
+      isVerified: false,
+      department: req.user.department,
+    }).select("-password");
     res.json(pendingTeachers);
   } catch (error) {
     res.status(500).json({ message: "Server Error" });
@@ -45,48 +43,59 @@ exports.getPendingTeachers = async (req, res) => {
 exports.approveTeacher = async (req, res) => {
   try {
     const { teacherId } = req.params;
-
-    if (!teacherId) {
-      return res.status(400).json({ message: "Teacher ID is required" });
+    if (!mongoose.Types.ObjectId.isValid(teacherId)) {
+      return res.status(400).json({ message: "Invalid teacher ID" });
     }
 
     const teacher = await Teacher.findById(teacherId);
-
     if (!teacher) {
       return res.status(404).json({ message: "Teacher not found" });
     }
+    if (teacher.department !== req.user.department) {
+      return res
+        .status(403)
+        .json({ message: "Forbidden: Teacher belongs to another department" });
+    }
 
-    // Update approval status
     teacher.isVerified = true;
     await teacher.save();
 
     res.json({ message: "Teacher approved successfully" });
   } catch (error) {
-    res.status(500).json({ message: "Error approving teacher", error });
+    res.status(500).json({ message: "Error approving teacher", error: error.message });
   }
 };
 
 exports.rejectTeacher = async (req, res) => {
   try {
-    const teacherId = req.params.teacherId;
+    const { teacherId } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(teacherId)) {
+      return res.status(400).json({ message: "Invalid teacher ID" });
+    }
 
-    // Find and delete teacher
-    const teacher = await Teacher.findByIdAndDelete(teacherId);
+    const teacher = await Teacher.findById(teacherId);
     if (!teacher) {
       return res.status(404).json({ message: "Teacher not found" });
     }
+    if (teacher.department !== req.user.department) {
+      return res
+        .status(403)
+        .json({ message: "Forbidden: Teacher belongs to another department" });
+    }
+
+    await teacher.deleteOne();
     res.status(200).json({ message: "Teacher rejected and removed" });
   } catch (error) {
-    res.status(500).json({ message: "Error rejecting teacher", error });
+    res.status(500).json({ message: "Error rejecting teacher", error: error.message });
   }
 };
 
-// Fetch pending student requests
 exports.getPendingStudents = async (req, res) => {
   try {
-    const pendingStudents = await Student.find({ isVerified: false }).select(
-      "name email _id"
-    );
+    const pendingStudents = await Student.find({
+      isVerified: false,
+      department: req.user.department,
+    }).select("name email class department _id");
     res.json(pendingStudents);
   } catch (error) {
     res.status(500).json({ message: "Server Error", error: error.message });
@@ -96,41 +105,45 @@ exports.getPendingStudents = async (req, res) => {
 exports.approveStudent = async (req, res) => {
   try {
     const { studentId } = req.params;
-
-    if (!studentId) {
-      return res.status(400).json({ message: "Student ID is required" });
+    if (!mongoose.Types.ObjectId.isValid(studentId)) {
+      return res.status(400).json({ message: "Invalid student ID" });
     }
 
     const student = await Student.findById(studentId);
-
     if (!student) {
       return res.status(404).json({ message: "Student not found" });
     }
+    if (student.department !== req.user.department) {
+      return res
+        .status(403)
+        .json({ message: "Forbidden: Student belongs to another department" });
+    }
 
-    // Update approval status
     student.isVerified = true;
     await student.save();
 
     res.json({ message: "Student approved successfully" });
   } catch (error) {
-    res.status(500).json({ message: "Error approving student", error });
+    res.status(500).json({ message: "Error approving student", error: error.message });
   }
 };
 
 exports.getAcademicRecords = async (req, res) => {
   try {
-    console.log("req.query of getAcademic Records:-", req.query);
-    const { year, branch } = req.query;
+    const { year } = req.query;
+    const branch = req.user.department;
 
-    if (!year || !branch) {
-      return res.status(400).json({ message: "Year and Branch are required" });
+    if (!year) {
+      return res.status(400).json({ message: "Year is required" });
     }
 
-    const students = await Student.find({ class: year, department: branch });
-    const subjects = await Subject.find({
-      className: year,
-      department: branch,
-    });
+    const [students, subjects] = await Promise.all([
+      Student.find({ class: year, department: branch }).select("-password"),
+      Subject.find({ className: year, department: branch }).populate(
+        "createdBy",
+        "name email"
+      ),
+    ]);
 
     res.status(200).json({ students, subjects });
   } catch (error) {

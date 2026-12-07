@@ -1,722 +1,413 @@
-import React, { useEffect, useState } from "react";
-import { useParams, useNavigate } from "react-router-dom";
-import axios from "axios";
-import Button from "@mui/material/Button";
-import TextField from "@mui/material/TextField";
-import Card from "@mui/material/Card";
-import CardContent from "@mui/material/CardContent";
-import Typography from "@mui/material/Typography";
-import DeleteIcon from "@mui/icons-material/Delete";
-import Box from "@mui/material/Box";
-import { styled } from "@mui/material/styles";
-import { ToastContainer, toast } from "react-toastify";
-import "react-toastify/dist/ReactToastify.css";
-import Dialog from "@mui/material/Dialog";
-import DialogActions from "@mui/material/DialogActions";
-import DialogContent from "@mui/material/DialogContent";
-import DialogContentText from "@mui/material/DialogContentText";
-import DialogTitle from "@mui/material/DialogTitle";
+import React, { useCallback, useEffect, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import {
-  Container,
-  Select,
-  MenuItem,
-  FormControl,
-  InputLabel,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  Paper,
-} from "@mui/material";
+  ArrowLeft,
+  Copy,
+  ExternalLink,
+  FileText,
+  MessageSquare,
+  Paperclip,
+  Send,
+  Users,
+  X,
+} from "lucide-react";
+import { toast } from "react-toastify";
+import api from "../../api/axios";
+import { useAuth } from "../../context/AuthContext";
 import Loader from "../Loader";
+import DeleteButton from "../DeleteButton";
+import { ShimmerButton } from "../ui/moving-border";
 
-const DarkCard = styled(Card)(({ theme }) => ({
-  backgroundColor: "#1e1e1e",
-  color: "#ffffff",
-  boxShadow: "0px 4px 10px rgba(255, 255, 255, 0.2)",
-  borderRadius: "10px",
-  marginBottom: "20px",
-}));
-
-const AttachmentImage = styled("img")({
-  width: "100%",
-  maxHeight: "200px",
-  objectFit: "cover",
-  borderRadius: "8px",
-  marginTop: "10px",
-});
-
-function SubjectPage() {
+const SubjectPage = () => {
   const { subjectId } = useParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
+
   const [subject, setSubject] = useState(null);
   const [announcements, setAnnouncements] = useState([]);
-  const [title, setTitle] = useState("");
-  const [content, setContent] = useState("");
-  const [file, setFile] = useState(null);
-  const [link, setLink] = useState("");
-  const [teacher, setTeacher] = useState("");
-  const [openDeleteDialog, setOpenDeleteDialog] = useState(false);
-  const [student, setStudent] = useState([]);
+  const [students, setStudents] = useState([]);
+  const [showStudentsModal, setShowStudentsModal] = useState(false);
   const [loading, setLoading] = useState(true);
 
+  const [title, setTitle] = useState("");
+  const [content, setContent] = useState("");
+  const [link, setLink] = useState("");
+  const [file, setFile] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  const fetchData = useCallback(async () => {
+    try {
+      const [subRes, annRes] = await Promise.all([
+        api.get(`/subjects/${subjectId}`),
+        api.get(`/announcements/${subjectId}`),
+      ]);
+      setSubject(subRes.data);
+      setAnnouncements(Array.isArray(annRes.data) ? annRes.data : []);
+    } catch (error) {
+      toast.error(
+        error.response?.data?.message || "Failed to load subject details"
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [subjectId]);
+
   useEffect(() => {
-    const token = localStorage.getItem("token");
-    if (!token) {
-      navigate("/login");
+    fetchData();
+  }, [fetchData]);
+
+  const isOwnerTeacher =
+    user?.userType === "teacher" &&
+    subject?.createdBy?._id &&
+    user?.id === subject.createdBy._id;
+
+  const handleCreateAnnouncement = async (e) => {
+    e.preventDefault();
+    if (!title.trim() || !content.trim()) {
+      toast.error("Title and content are required.");
       return;
     }
 
-    const fetchSubjectDetails = async () => {
-      try {
-        const response = await axios.get(
-          `http://localhost:5000/api/subjects/${subjectId}`,
-          { headers: { Authorization: `Bearer ${token}` } }
-        );
-        setSubject(response.data);
-        setTeacher(response.data.createdBy._id);
-      } catch (error) {
-        console.error("Error fetching subject details:", error);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    const fetchAnnouncements = async () => {
-      try {
-        const response = await axios.get(
-          `http://localhost:5000/api/announcements/${subjectId}`,
-          { headers: { Authorization: `Bearer ${token}` } }
-        );
-        setAnnouncements(response.data);
-        console.log("Fetched announcements:- ", response.data);
-      } catch (error) {
-        console.error("Error fetching announcements:", error);
-      }
-    };
-
-    fetchSubjectDetails();
-    fetchAnnouncements();
-    joinedStudents(subjectId);
-  }, [subjectId]);
-
-  const handleCreateAnnouncement = async () => {
+    setSubmitting(true);
     try {
       const formData = new FormData();
-      formData.append("title", title);
-      formData.append("content", content);
-      formData.append("teacherId", teacher);
-      if (link) {
-        formData.append("link", link);
-      }
+      formData.append("title", title.trim());
+      formData.append("content", content.trim());
+      if (link.trim()) formData.append("link", link.trim());
       if (file) formData.append("file", file);
 
-      console.log("formdata ", [...formData]);
+      await api.post(`/announcements/${subjectId}`, formData, {
+        headers: { "Content-Type": "multipart/form-data" },
+      });
 
-      const response = await axios.post(
-        `http://localhost:5000/api/announcements/${subjectId}`,
-        formData,
-        {
-          headers: {
-            "Content-Type": "multipart/form-data",
-            Authorization: `Bearer ${localStorage.getItem("token")}`,
-          },
-        }
-      );
-      setAnnouncements((prev) => [response.data, ...prev]);
-      toast.success("Announcement Create Successfully 🙂🎉", {
-        position: "top-right",
-      });
-      console.log("✅ Response:", response.data);
-      navigate(`/subjectpage/${subjectId}`);
+      toast.success("Announcement posted!");
+      setTitle("");
+      setContent("");
+      setLink("");
+      setFile(null);
+      await fetchData();
     } catch (error) {
-      console.error("Error creating announcement:", error);
-      toast.error("Announcement Creation Failed 🤡", {
-        position: "top-right",
-      });
+      toast.error(
+        error.response?.data?.message || "Failed to post announcement"
+      );
+    } finally {
+      setSubmitting(false);
     }
   };
 
   const handleDeleteSubject = async () => {
     try {
-      const token = localStorage.getItem("token");
-      await axios.delete(`http://localhost:5000/api/subjects/${subjectId}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      toast.success("Subject Deleted Successfully 🎉", {
-        position: "top-right",
-      });
-      setTimeout(() => {
-        navigate("/teacher-dash");
-      }, 1500);
+      await api.delete(`/subjects/${subjectId}`);
+      toast.success("Subject deleted");
+      navigate("/teacher-dash");
     } catch (error) {
-      console.error("Error deleting subject:", error);
-      toast.error("Failed to delete subject 🤡", { position: "top-right" });
-    }
-  };
-
-  const joinedStudents = async (subjectId) => {
-    try {
-      if (!subjectId) {
-        console.error("❌ subjectId is missing in frontend!");
-        toast.error("Invalid subject! Please select a valid subject.");
-        return;
-      }
-
-      const token = localStorage.getItem("token");
-      const response = await axios.get(
-        `http://localhost:5000/api/announcements/joined-students/${subjectId}`,
-        { headers: { Authorization: `Bearer ${token}` } }
+      toast.error(
+        error.response?.data?.message || "Failed to delete subject"
       );
-      setStudent(response.data);
-    } catch (error) {
-      console.error("Error fetching students:", error);
-      toast.error("Failed to load student data 🤡", { position: "top-right" });
     }
   };
 
   const handleDeleteAnnouncement = async (announcementId) => {
     try {
-      const token = localStorage.getItem("token");
-      await axios.delete(
-        `http://localhost:5000/api/announcements/${announcementId}`,
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
-      toast.success("Announcement Deleted 💀🚮 🎉", {
-        position: "top-right",
-      });
-      setAnnouncements(announcements.filter((a) => a._id !== announcementId));
+      await api.delete(`/announcements/${announcementId}`);
+      toast.success("Announcement deleted");
+      setAnnouncements((prev) => prev.filter((a) => a._id !== announcementId));
     } catch (error) {
-      console.error("Error deleting announcement:", error);
+      toast.error(
+        error.response?.data?.message || "Failed to delete announcement"
+      );
     }
   };
 
-  const handleDownloadAttachment = (url) => {
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = url.split("/").pop();
-    link.click();
+  const handleOpenStudents = async () => {
+    try {
+      const { data } = await api.get(
+        `/announcements/joined-students/${subjectId}`
+      );
+      setStudents(Array.isArray(data) ? data : []);
+      setShowStudentsModal(true);
+    } catch (error) {
+      toast.error(
+        error.response?.data?.message || "Failed to load enrolled students"
+      );
+    }
   };
+
+  const copyJoinCode = () => {
+    if (!subject?.joinCode) return;
+    navigator.clipboard.writeText(subject.joinCode);
+    toast.success(`Join code ${subject.joinCode} copied!`);
+  };
+
+  const backRoute =
+    user?.userType === "hod"
+      ? "/hod-dash"
+      : user?.userType === "student"
+      ? "/student-dash"
+      : "/teacher-dash";
 
   if (loading) {
     return (
-      <Box
-        sx={{
-          position: "fixed",
-          top: 0,
-          left: 0,
-          width: "100vw",
-          height: "100vh",
-          display: "flex",
-          justifyContent: "center",
-          alignItems: "center",
-          backdropFilter: "blur(8px)",
-          zIndex: 9999,
-        }}
-      >
-        <Loader />
-      </Box>
+      <div className="flex min-h-screen items-center justify-center bg-zinc-950">
+        <Loader label="Loading subject stream..." />
+      </div>
+    );
+  }
+
+  if (!subject) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-zinc-950 p-6 text-center">
+        <p className="text-zinc-300">Subject not found.</p>
+        <button
+          type="button"
+          onClick={() => navigate(backRoute)}
+          className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white"
+        >
+          Back to Dashboard
+        </button>
+      </div>
     );
   }
 
   return (
-    <Box
-      sx={{
-        padding: "20px",
-        backgroundColor: "#121212",
-        minHeight: "100vh",
-        color: "white",
-      }}
-    >
-      <ToastContainer position="top-right" autoClose={3000} theme="dark" />
-      <Typography variant="h4" gutterBottom>
-        {subject.name}
-      </Typography>
-      <Typography variant="h6">Teacher: {subject.createdBy.name}</Typography>
-      <Typography variant="body1">
-        Description: {subject.description}
-      </Typography>
-      <Button
-        variant="contained"
-        color="secondary"
-        startIcon={<DeleteIcon />}
-        sx={{ marginTop: "20px" }}
-        onClick={() => setOpenDeleteDialog(true)}
-      >
-        Delete Subject
-      </Button>
-
-      <Dialog
-        open={openDeleteDialog}
-        onClose={() => setOpenDeleteDialog(false)}
-        sx={{
-          "& .MuiDialog-paper": {
-            background: "rgba(30, 30, 30, 0.9)", // Dark semi-transparent background
-            backdropFilter: "blur(10px)", // Frosted glass effect
-            borderRadius: "12px",
-            border: "1px solid rgba(255, 255, 255, 0.2)",
-          },
-        }}
-      >
-        <DialogTitle
-          sx={{ color: "#ff6b6b", fontWeight: "bold", fontSize: "1.4rem" }}
+    <div className="min-h-screen bg-zinc-950 bg-dot-white px-4 py-6 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-5xl space-y-6">
+        <button
+          type="button"
+          onClick={() => navigate(backRoute)}
+          className="inline-flex items-center gap-2 text-sm font-medium text-zinc-400 hover:text-white"
         >
-          ⚠️ Confirm Deletion
-        </DialogTitle>
-        <DialogContent>
-          <DialogContentText sx={{ color: "#e0e0e0", fontSize: "1rem" }}>
-            Are you sure you want to delete this subject? This action{" "}
-            <b>cannot be undone</b>.
-          </DialogContentText>
-        </DialogContent>
-        <DialogActions>
-          <Button
-            onClick={() => setOpenDeleteDialog(false)}
-            sx={{
-              color: "#90caf9",
-              "&:hover": { backgroundColor: "rgba(144, 202, 249, 0.1)" },
-            }}
-          >
-            Cancel
-          </Button>
-          <Button
-            onClick={handleDeleteSubject}
-            sx={{
-              backgroundColor: "#ff6b6b",
-              color: "white",
-              "&:hover": { backgroundColor: "#d63d3d" },
-            }}
-          >
-            Delete
-          </Button>
-        </DialogActions>
-      </Dialog>
+          <ArrowLeft className="h-4 w-4" />
+          <span>Back to Dashboard</span>
+        </button>
 
-      {subject.createdBy.userType === "teacher" && (
-        <DarkCard sx={{ padding: "20px", marginTop: "20px" }}>
-          <Typography variant="h5">Create Announcement</Typography>
-          <TextField
-            fullWidth
-            margin="normal"
-            label="Title"
-            variant="outlined"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            sx={{ input: { color: "white" }, label: { color: "white" } }}
-          />
-          <TextField
-            fullWidth
-            margin="normal"
-            label="Content"
-            variant="outlined"
-            multiline
-            rows={4}
-            value={content}
-            onChange={(e) => setContent(e.target.value)}
-            sx={{ input: { color: "white" }, label: { color: "white" } }}
-          />
-          <input
-            type="file"
-            onChange={(e) => setFile(e.target.files[0])}
-            style={{ marginTop: "10px" }}
-          />
-          <TextField
-            fullWidth
-            margin="normal"
-            label="Attach a link"
-            variant="outlined"
-            value={link}
-            onChange={(e) => setLink(e.target.value)}
-            sx={{ input: { color: "white" }, label: { color: "white" } }}
-          />
-          <Button
-            variant="contained"
-            color="primary"
-            onClick={handleCreateAnnouncement}
-            sx={{ marginTop: "10px" }}
+        {/* Subject Header */}
+        <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/80 p-5 backdrop-blur-md sm:p-6">
+          <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-1 text-xs font-semibold text-indigo-300">
+                  {subject.department} • {subject.className} • {subject.sem}
+                </span>
+                {subject.joinCode && (
+                  <button
+                    type="button"
+                    onClick={copyJoinCode}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-1 font-mono text-xs font-semibold text-cyan-300 hover:bg-cyan-500/20"
+                  >
+                    <span>Code: {subject.joinCode}</span>
+                    <Copy className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+
+              <h1 className="font-display text-2xl font-bold text-white sm:text-3xl">
+                {subject.name}
+              </h1>
+              <p className="text-sm text-zinc-400">{subject.description}</p>
+              <p className="text-xs text-zinc-500">
+                Faculty: {subject.createdBy?.name || "Unknown"}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={handleOpenStudents}
+                className="inline-flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-xs font-semibold text-zinc-200 hover:border-indigo-500/40"
+              >
+                <Users className="h-4 w-4 text-indigo-400" />
+                <span>Enrolled Students</span>
+              </button>
+
+              {isOwnerTeacher && (
+                <DeleteButton
+                  label="Delete Subject"
+                  confirmMessage="Delete this subject and all of its announcements and comments?"
+                  onConfirm={handleDeleteSubject}
+                />
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Teacher Announcement Composer */}
+        {isOwnerTeacher && (
+          <form
+            onSubmit={handleCreateAnnouncement}
+            className="rounded-2xl border border-zinc-800/80 bg-zinc-900/75 p-5 backdrop-blur-md space-y-4"
           >
-            Post Announcement
-          </Button>
-        </DarkCard>
-      )}
+            <h2 className="font-display text-lg font-bold text-white">
+              Post an Announcement
+            </h2>
 
-      {announcements.length === 0 ? (
-        <Typography>No announcements yet.</Typography>
-      ) : (
-        announcements.map((announcement, index) => (
-          <DarkCard key={announcement._id || index}>
-            <CardContent>
-              <Typography variant="h5">{announcement.title}</Typography>
-              <Typography>{announcement.content}</Typography>
-              <Typography variant="caption" color="gray">
-                {new Date(announcement.timestamp).toLocaleString()}
-              </Typography>
-              {announcement.link && (
-                <Typography variant="body2" sx={{ mt: 1 }}>
-                  🔗{" "}
-                  <a
-                    href={announcement.link}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    style={{ color: "#90caf9" }}
-                  >
-                    {announcement.link}
-                  </a>
-                </Typography>
-              )}
-              {announcement.attachments && (
-                <Box mt={2}>
-                  {announcement.attachments.match(/\.(jpg|jpeg|png|gif)$/i) ? (
-                    <AttachmentImage
-                      src={announcement.attachments}
-                      alt="Attachment"
-                    />
-                  ) : (
-                    <a
-                      href={announcement.attachments}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      style={{ color: "#90caf9" }}
-                    >
-                      {announcement.attachments.split("/").pop()}
-                    </a>
-                  )}
-                  <Button
-                    variant="outlined"
-                    onClick={() =>
-                      handleDownloadAttachment(announcement.attachments)
-                    }
-                    sx={{
-                      marginTop: "10px",
-                      color: "white",
-                      borderColor: "white",
-                    }}
-                  >
-                    📥 Download
-                  </Button>
-                </Box>
-              )}
-              {subject.createdBy.userType === "teacher" && (
-                <>
-                  <br />
-                  <Button
-                    variant="outlined"
-                    sx={{
-                      mt: 2,
-                      color: "#90caf9",
-                      borderColor: "#90caf9",
-                      marginRight: "1rem",
-                    }}
-                    onClick={() =>
-                      navigate(`/announcements/${announcement._id}`)
-                    }
-                  >
-                    View Comments
-                  </Button>
-                  <Button
-                    variant="outlined"
-                    startIcon={<DeleteIcon />}
-                    color="secondary"
-                    onClick={() => handleDeleteAnnouncement(announcement._id)}
-                    sx={{ marginTop: "10px" }}
-                  >
-                    Delete
-                  </Button>
-                </>
-              )}
-            </CardContent>
-          </DarkCard>
-        ))
-      )}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <input
+                type="text"
+                required
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="Announcement title"
+                className="h-11 rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 text-sm text-zinc-100 placeholder-zinc-500 outline-none focus:border-indigo-500"
+              />
+              <input
+                type="url"
+                value={link}
+                onChange={(e) => setLink(e.target.value)}
+                placeholder="Optional reference URL (https://...)"
+                className="h-11 rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 text-sm text-zinc-100 placeholder-zinc-500 outline-none focus:border-indigo-500"
+              />
+            </div>
 
-      <Typography variant="h5" style={{ marginTop: "20px" }}>
-        Students
-      </Typography>
-      <TableContainer component={Paper} style={{ backgroundColor: "#222" }}>
-        <Table>
-          <TableHead>
-            <TableRow>
-              <TableCell style={{ color: "#fff" }}>Name</TableCell>
-              <TableCell style={{ color: "#fff" }}>Email</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {student.length > 0 ? (
-              student.map((stu) => (
-                <TableRow key={stu._id}>
-                  <TableCell style={{ color: "#fff" }}>{stu.name}</TableCell>
-                  <TableCell style={{ color: "#fff" }}>{stu.email}</TableCell>
-                </TableRow>
-              ))
-            ) : (
-              <TableRow>
-                <TableCell
-                  colSpan={2}
-                  style={{ color: "#fff", textAlign: "center" }}
+            <textarea
+              rows={3}
+              required
+              value={content}
+              onChange={(e) => setContent(e.target.value)}
+              placeholder="Write instructions, assignment details, or updates..."
+              className="w-full rounded-xl border border-zinc-800 bg-zinc-950 p-3.5 text-sm text-zinc-100 placeholder-zinc-500 outline-none focus:border-indigo-500"
+            />
+
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2.5 text-xs font-medium text-zinc-300 hover:border-zinc-700">
+                <Paperclip className="h-4 w-4 text-indigo-400" />
+                <span className="truncate max-w-[220px]">
+                  {file ? file.name : "Attach file (PDF, image, doc, mp4)"}
+                </span>
+                <input
+                  type="file"
+                  className="hidden"
+                  onChange={(e) => setFile(e.target.files?.[0] || null)}
+                />
+              </label>
+
+              <ShimmerButton type="submit" disabled={submitting}>
+                <Send className="h-4 w-4" />
+                <span>{submitting ? "Posting..." : "Post Announcement"}</span>
+              </ShimmerButton>
+            </div>
+          </form>
+        )}
+
+        {/* Announcements Stream */}
+        <section className="space-y-4">
+          <h2 className="font-display text-xl font-bold text-white">
+            Announcements ({announcements.length})
+          </h2>
+
+          {announcements.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-zinc-800 bg-zinc-900/40 p-10 text-center text-sm text-zinc-500">
+              No announcements posted yet.
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {announcements.map((ann) => (
+                <article
+                  key={ann._id}
+                  className="rounded-2xl border border-zinc-800/80 bg-zinc-900/70 p-5 backdrop-blur-md space-y-3"
                 >
-                  No students joined yet.
-                </TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
-      </TableContainer>
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                    <div>
+                      <h3 className="font-display text-lg font-bold text-white">
+                        {ann.title}
+                      </h3>
+                      <p className="text-xs text-zinc-500">
+                        {new Date(ann.timestamp).toLocaleString()}
+                      </p>
+                    </div>
+                    {isOwnerTeacher && (
+                      <DeleteButton
+                        label="Delete"
+                        confirmMessage="Delete this announcement?"
+                        onConfirm={() => handleDeleteAnnouncement(ann._id)}
+                      />
+                    )}
+                  </div>
 
-      <Button
-        variant="contained"
-        sx={{ marginTop: "20px" }}
-        onClick={() => navigate(`/teacher-dash`)}
-      >
-        Back
-      </Button>
-    </Box>
+                  <p className="whitespace-pre-line text-sm leading-relaxed text-zinc-300">
+                    {ann.content}
+                  </p>
+
+                  <div className="flex flex-wrap items-center gap-3 pt-2">
+                    {ann.attachments && (
+                      <a
+                        href={ann.attachments}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs font-medium text-indigo-300 hover:border-indigo-500/40"
+                      >
+                        <FileText className="h-3.5 w-3.5" />
+                        <span>View Attachment</span>
+                      </a>
+                    )}
+
+                    {ann.link && (
+                      <a
+                        href={ann.link}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs font-medium text-cyan-300 hover:border-cyan-500/40"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        <span>Open Link</span>
+                      </a>
+                    )}
+
+                    <Link
+                      to={`/announcement/${ann._id}`}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-3 py-1.5 text-xs font-semibold text-indigo-300 hover:bg-indigo-500/20"
+                    >
+                      <MessageSquare className="h-3.5 w-3.5" />
+                      <span>Discussion & Comments</span>
+                    </Link>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* Enrolled Students Modal */}
+      {showStudentsModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl border border-zinc-800 bg-zinc-900 p-6 shadow-2xl">
+            <div className="mb-4 flex items-center justify-between">
+              <h3 className="font-display text-lg font-bold text-white">
+                Enrolled Students ({students.length})
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowStudentsModal(false)}
+                className="rounded-lg border border-zinc-800 p-1.5 text-zinc-400 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            {students.length === 0 ? (
+              <p className="text-sm text-zinc-400">
+                No students have joined this subject yet.
+              </p>
+            ) : (
+              <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+                {students.map((s) => (
+                  <div
+                    key={s._id}
+                    className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3"
+                  >
+                    <p className="text-sm font-semibold text-zinc-100">
+                      {s.name}
+                    </p>
+                    <p className="text-xs text-zinc-400">{s.email}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
   );
-}
+};
 
 export default SubjectPage;
-
-// import React, { useEffect, useState } from "react";
-// import { useParams, useNavigate } from "react-router-dom";
-// import axios from "axios";
-// import "./Subjects.css";
-// import Button from "@mui/material/Button";
-// import DeleteIcon from "@mui/icons-material/Delete";
-
-// function SubjectPage() {
-//   const { subjectId } = useParams();
-//   const navigate = useNavigate();
-//   const [subject, setSubject] = useState(null);
-//   // const [userType, setUserType] = useState("");
-//   const [announcements, setAnnouncements] = useState([]);
-//   const [title, setTitle] = useState("");
-//   const [content, setContent] = useState("");
-//   const [file, setFile] = useState(null);
-//   const [link, setLink] = useState("");
-//   // const [attachments, setAttachments] = useState("");
-//   // const [errorMessage, setErrorMessage] = useState("");
-
-//   const handleFileChange = (e) => {
-//     setFile(e.target.files[0]);
-//   };
-
-//   // Handle Link Input
-//   const handleLinkChange = (e) => {
-//     setLink(e.target.value);
-//   };
-
-//   useEffect(() => {
-//     const token = localStorage.getItem("token");
-//     if (!token) {
-//       navigate("/login");
-//       return;
-//     }
-
-//     const fetchSubjectDetails = async () => {
-//       try {
-//         const response = await axios.get(
-//           `http://localhost:5000/api/subjects/${subjectId}`,
-//           { headers: { Authorization: `Bearer ${token}` } }
-//         );
-
-//         setSubject(response.data);
-//         console.log("fetched sub data:-", response.data);
-//       } catch (error) {
-//         console.error("Error fetching subject details:", error);
-//       }
-//     };
-
-//     const fetchAnnouncements = async () => {
-//       try {
-//         const token = localStorage.getItem("token");
-//         const response = await axios.get(
-//           `http://localhost:5000/api/announcements/${subjectId}`,
-//           { headers: { Authorization: `Bearer ${token}` } }
-//         );
-//         setAnnouncements(response.data);
-//         console.log("Subject id from fetchAnnoucement:- ", subjectId);
-//         console.log("Fetched Annoucements:- ", response.data);
-//       } catch (error) {
-//         console.error("Error fetching announcements:", error);
-//       }
-//     };
-
-//     fetchSubjectDetails();
-//     fetchAnnouncements();
-//     console.log("Updated subject state:", subject);
-//   }, [subjectId]);
-
-//   const handleCreateAnnouncement = async () => {
-//     try {
-//       const formData = new FormData();
-//       formData.append("title", title);
-//       formData.append("content", content);
-//       if (link) {
-//         formData.append("link", link);
-//       }
-//       if (file) formData.append("file", file);
-
-//       console.log("formdata ", [...formData]);
-
-//       const response = await axios.post(
-//         `http://localhost:5000/api/announcements/${subjectId}`,
-//         formData,
-//         {
-//           headers: {
-//             "Content-Type": "multipart/form-data",
-//             Authorization: `Bearer ${localStorage.getItem("token")}`,
-//           },
-//         }
-//       );
-//       console.log("✅ Response:", response.data);
-//       navigate(`/subjectpage/${subjectId}`);
-//     } catch (error) {
-//       console.error("Error creating announcement:", error);
-//     }
-//   };
-
-//   const handleDeleteAnnouncement = async (announcementId) => {
-//     try {
-//       const token = localStorage.getItem("token");
-//       await axios.delete(
-//         `http://localhost:5000/api/announcements/${announcementId}`,
-//         { headers: { Authorization: `Bearer ${token}` } }
-//       );
-//       setAnnouncements(announcements.filter((a) => a._id !== announcementId));
-//     } catch (error) {
-//       console.error("Error deleting announcement:", error);
-//     }
-//   };
-
-//   // Handle attachment download
-//   const handleDownloadAttachment = (url) => {
-//     const link = document.createElement("a");
-//     link.href = url;
-//     link.download = url.split("/").pop();
-//     link.click();
-//   };
-
-//   if (!subject) {
-//     return <p>Loading subject details...</p>;
-//   }
-
-//   return (
-//     <div className="subject-container">
-//       <h2>{subject.name}</h2>
-//       <p>Teacher: {subject.createdBy.name}</p>
-//       <p>Teacher: {subject.createdBy.userType}</p>
-//       <p>Description: {subject.description}</p>
-
-//       {subject.createdBy.userType === "teacher" && (
-//         <div className="announcement-form">
-//           <div className="announcement-form-child">
-//             <h2>Create Announcement</h2>
-//             <input
-//               type="text"
-//               placeholder="Title"
-//               value={title}
-//               onChange={(e) => setTitle(e.target.value)}
-//             />
-//             <textarea
-//               placeholder="Content"
-//               value={content}
-//               onChange={(e) => setContent(e.target.value)}
-//             />
-
-//             <input type="file" onChange={handleFileChange} />
-//             {file && (
-//               <p>
-//                 {file.name} <button onClick={() => setFile("")}>Remove</button>
-//               </p>
-//             )}
-
-//             <input
-//               type="text"
-//               placeholder="Attach a link"
-//               value={link}
-//               onChange={handleLinkChange}
-//             />
-//             <button className="postBtn" onClick={handleCreateAnnouncement}>
-//               Post Announcement
-//             </button>
-//           </div>
-//         </div>
-//       )}
-
-//       <div className="announcements-container">
-//         {announcements.length === 0 ? (
-//           <p>No announcements yet.</p>
-//         ) : (
-//           announcements.map((announcement) => (
-//             <div key={announcement._id} className="announcement-card">
-//               <div className="announcement-left">
-//                 <div className="announcement-content">
-//                   <h4>{announcement.title}</h4>
-//                   <p>{announcement.content}</p>
-//                   <p className="timestamp">
-//                     {new Date(announcement.timestamp).toLocaleString()}
-//                   </p>
-//                 </div>
-//                 {subject.createdBy.userType === "teacher" && (
-//                   <>
-//                     <Button
-//                       variant="outlined"
-//                       startIcon={<DeleteIcon />}
-//                       onClick={() => handleDeleteAnnouncement(announcement._id)}
-//                     >
-//                       Delete
-//                     </Button>
-//                     {/* <button className="delete-btn">Delete</button> */}
-//                   </>
-//                 )}
-//               </div>
-
-//               <div className="announcement-right">
-//                 {announcement.attachments && (
-//                   <div className="attachments">
-//                     <h5>Attachments:</h5>
-//                     {announcement.attachments.match(
-//                       /\.(jpg|jpeg|png|gif)$/i
-//                     ) ? (
-//                       <img
-//                         src={announcement.attachments}
-//                         alt="attachment"
-//                         className="attachment-image"
-//                       />
-//                     ) : (
-//                       <a
-//                         href={announcement.attachments}
-//                         target="_blank"
-//                         rel="noopener noreferrer"
-//                         className="attachment-link"
-//                       >
-//                         {announcement.attachments.split("/").pop()}
-//                       </a>
-//                     )}
-//                     <button
-//                       onClick={() =>
-//                         handleDownloadAttachment(announcement.attachments)
-//                       }
-//                       className="download-btn"
-//                     >
-//                       📥 Download
-//                     </button>
-//                   </div>
-//                 )}
-//               </div>
-//             </div>
-//           ))
-//         )}
-//       </div>
-
-//       <br />
-//       <br />
-//       <button className="" onClick={() => navigate(`/teacher-dash`)}>
-//         Back
-//       </button>
-//     </div>
-//   );
-// }
-
-// export default SubjectPage;

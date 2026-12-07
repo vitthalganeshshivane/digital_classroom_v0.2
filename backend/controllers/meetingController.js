@@ -1,30 +1,13 @@
+const crypto = require("crypto");
 const Meeting = require("../models/Meeting.js");
-const Teacher = require("../models/Teacher");
-const Student = require("../models/Student");
-const { v4: uuidv4 } = require("uuid");
 
-// ✅ 1. Create a Meeting (Teacher)
 exports.createMeeting = async (req, res, io) => {
   try {
-    console.log("request body of createMeeting:-", req.body);
-    const { title, teacherId } = req.body;
+    const title = req.body.title?.trim() || "Live Classroom Session";
+    const teacherId = req.user._id;
 
-    if (!title || !teacherId) {
-      return res
-        .status(400)
-        .json({ message: "Title and teacherId are required" });
-    }
-
-    const teacher = await Teacher.findById(teacherId);
-    if (!teacher) {
-      return res.status(404).json({ message: "Teacher not found" });
-    }
-
-    const meetingId = uuidv4(); // Generate unique meeting ID
-    const meetingCode = Math.random()
-      .toString(36)
-      .substring(2, 8)
-      .toUpperCase();
+    const meetingId = crypto.randomUUID();
+    const meetingCode = crypto.randomBytes(3).toString("hex").toUpperCase();
 
     const meeting = new Meeting({
       meetingId,
@@ -32,81 +15,103 @@ exports.createMeeting = async (req, res, io) => {
       title,
       createdBy: teacherId,
       participants: [],
+      startTime: new Date(),
     });
 
     await meeting.save();
 
-    // 🔥 Emit event so frontend knows the meeting is created
-    io.emit("meeting-created", { meetingId, teacherId });
+    io.emit("meeting-created", { meetingId, meetingCode, teacherId });
 
     res.status(201).json({
       message: "Meeting created successfully",
       meetingId,
+      meetingCode,
+      meeting,
     });
   } catch (error) {
-    console.error("🔥 Error in createMeeting:", error); // Log full error
+    console.error("Error in createMeeting:", error);
     res.status(500).json({
       message: "Error creating meeting",
-      error: error.message, // Send actual error message
+      error: error.message,
     });
   }
 };
 
-// ✅ 2. Join a Meeting (Student enters Meeting ID)
-exports.joinMeeting = async (req, res) => {
+exports.joinMeeting = async (req, res, io) => {
   try {
-    const { studentId, meetingId } = req.body;
+    const rawCode = req.body.meetingId || req.body.meetingCode;
+    const studentId = req.user._id;
 
-    if (!studentId || !meetingId) {
+    if (!rawCode || typeof rawCode !== "string" || !rawCode.trim()) {
       return res
         .status(400)
-        .json({ message: "Student ID and meeting ID are required" });
+        .json({ message: "Meeting ID or code is required" });
     }
 
-    const student = await Student.findById(studentId);
-    if (!student) {
-      return res.status(404).json({ message: "Student not found" });
+    const code = rawCode.trim();
+    const existing = await Meeting.findOne({
+      $or: [{ meetingId: code }, { meetingCode: code.toUpperCase() }],
+    });
+
+    if (!existing) {
+      return res.status(404).json({ message: "Meeting not found" });
+    }
+    if (existing.endTime) {
+      return res.status(400).json({ message: "This meeting has already ended" });
     }
 
     const meeting = await Meeting.findOneAndUpdate(
-      { meetingId },
-      { $addToSet: { participants: studentId } }, // Prevents duplicates
+      { _id: existing._id },
+      { $addToSet: { participants: studentId } },
       { new: true }
-    ).populate("participants");
+    )
+      .populate("createdBy", "name email")
+      .populate("participants", "name email");
 
-    if (!meeting) {
-      return res.status(404).json({ message: "Meeting not found" });
-    }
+    io.to(meeting.meetingId).emit("student-joined", {
+      meetingId: meeting.meetingId,
+      studentId,
+      studentName: req.user.name,
+    });
 
-    io.emit("student-joined", { meetingId, studentId });
-
-    res.status(200).json({ message: "Joined meeting successfully", meeting });
+    res.status(200).json({
+      message: "Joined meeting successfully",
+      meetingId: meeting.meetingId,
+      meeting,
+    });
   } catch (error) {
-    console.error("🔥 Error in joinMeeting:", error);
-    res.status(500).json({ message: "Error joining meeting", error });
+    console.error("Error in joinMeeting:", error);
+    res.status(500).json({ message: "Error joining meeting", error: error.message });
   }
 };
 
-// ✅ 3. Get Meeting Details
 exports.getMeetingById = async (req, res) => {
   try {
     const { meetingId } = req.params;
 
-    const meeting = await Meeting.findOne({ meetingId }).populate(
-      "createdBy participants"
-    );
+    const meeting = await Meeting.findOne({
+      $or: [
+        { meetingId },
+        { meetingCode: meetingId.toUpperCase() },
+      ],
+    })
+      .populate("createdBy", "name email")
+      .populate("participants", "name email");
+
     if (!meeting) {
       return res.status(404).json({ message: "Meeting not found" });
     }
 
     res.status(200).json(meeting);
   } catch (error) {
-    res.status(500).json({ message: "Error fetching meeting details", error });
+    res.status(500).json({
+      message: "Error fetching meeting details",
+      error: error.message,
+    });
   }
 };
 
-// ✅ 4. End a Meeting (Teacher)
-exports.endMeeting = async (req, res) => {
+exports.endMeeting = async (req, res, io) => {
   try {
     const { meetingId } = req.params;
 
@@ -115,11 +120,21 @@ exports.endMeeting = async (req, res) => {
       return res.status(404).json({ message: "Meeting not found" });
     }
 
+    if (meeting.createdBy.toString() !== req.user._id.toString()) {
+      return res
+        .status(403)
+        .json({ message: "Only the meeting host can end this meeting" });
+    }
+
     meeting.endTime = new Date();
     await meeting.save();
 
+    io.to(meeting.meetingId).emit("meeting-ended", {
+      meetingId: meeting.meetingId,
+    });
+
     res.status(200).json({ message: "Meeting ended successfully", meeting });
   } catch (error) {
-    res.status(500).json({ message: "Error ending meeting", error });
+    res.status(500).json({ message: "Error ending meeting", error: error.message });
   }
 };

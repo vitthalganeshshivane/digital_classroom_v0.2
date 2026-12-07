@@ -1,29 +1,20 @@
 const express = require("express");
-const router = express.Router();
 const {
   createAnnouncement,
   getAnnouncements,
-  getAnnouncementById,
   deleteAnnouncement,
+  getAnnouncementById,
   getStudentsbySubjectId,
 } = require("../controllers/announcementController");
-const { authenticate } = require("../middlewares/authMiddlewares");
 const { upload } = require("../middlewares/multer");
+const { authenticate, verifyTeacher } = require("../middlewares/authMiddlewares");
 
-router.post("/:subjectId", authenticate, upload, createAnnouncement);
+const router = express.Router();
 
+router.post("/:subjectId", authenticate, verifyTeacher, upload, createAnnouncement);
 router.get("/:subjectId", authenticate, getAnnouncements);
-
-router.get(
-  "/single/:announcementId",
-  (req, res, next) => {
-    console.log("the middleware for get announcement is firing");
-    next();
-  },
-  getAnnouncementById
-);
+router.get("/single/:announcementId", authenticate, getAnnouncementById);
 router.get("/joined-students/:subjectId", authenticate, getStudentsbySubjectId);
-
-router.delete("/:announcementId", authenticate, deleteAnnouncement);
+router.delete("/:announcementId", authenticate, verifyTeacher, deleteAnnouncement);
 
 module.exports = router;
