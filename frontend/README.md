@@ -1,12 +1,27 @@
-# React + Vite
+# Digital Classroom — Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React 19 + Vite 6 + Tailwind CSS v4 + Aceternity UI frontend for Digital Classroom.
 
-Currently, two official plugins are available:
+## Scripts
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react/README.md) uses [Babel](https://babeljs.io/) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+```bash
+npm run dev      # Start Vite dev server
+npm run build    # Production build into dist/
+npm run lint     # Run ESLint
+npm run preview  # Preview production build locally
+```
 
-## Expanding the ESLint configuration
+## Environment Variables
 
-If you are developing a production application, we recommend using TypeScript and enable type-aware lint rules. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+Create `frontend/.env` when pointing to a deployed backend:
+
+```env
+VITE_API_URL=https://your-backend-domain.com/api
+VITE_SOCKET_URL=https://your-backend-domain.com
+```
+
+## UI & Architecture
+
+- **Design System:** Tailwind CSS v4 (`@tailwindcss/vite`) with Aceternity UI components in `src/components/ui/` (`aurora-background`, `background-beams`, `bento-grid`, `card-hover-effect`, `card-spotlight`, `floating-navbar`, `moving-border`, `sidebar`).
+- **API Client:** `src/api/axios.js` attaches `Authorization: Bearer <token>` and `withCredentials: true`, and redirects to `/login` on `401`.
+- **Auth & Routing:** `src/context/AuthContext.jsx` and `src/components/ProtectedRoute.jsx` enforce role-based access (`hod`, `teacher`, `student`).

@@ -4,7 +4,7 @@ backend/.env
 backend/uploads/
 frontend/dist/
 frontend/dist-ssr/
-docs/
+docs/user-credentials.md
 *.local
 *.log
 .DS_Store
